@@ -11,7 +11,7 @@ This document maps the final working project code, agreed member responsibilitie
 - Group: **13**
 - Registered Topic: **Personal Expenses Tracker**
 - Team members:
-  - Shibli Rahman Moon — 2534187012
+  - Shibli Rahman Moon — 2534187042
   - Mohammad Hamim — 2422371642
   - Md. Nafij Jaman Rabbi — 2513403642
 - Submission Date: **25 August 2026**
@@ -74,7 +74,7 @@ The application addresses the difficulty of consistently tracking personal incom
 
 | Member | Main Responsibility | Contribution |
 |---|---|---|
-| Shibli Rahman Moon — 2534187012 | GUI, OOP Model, Reports, Integration & Testing | Worked on the Swing interface and navigation, Dashboard, reports/charts, budget presentation, and the abstract `Transaction`/`Income`/`Expense` model. Integrated the major modules and handled final UI, OOP, NetBeans, documentation, testing, and submission verification. |
+| Shibli Rahman Moon — 2534187042 | GUI, OOP Model, Reports, Integration & Testing | Worked on the Swing interface and navigation, Dashboard, reports/charts, budget presentation, and the abstract `Transaction`/`Income`/`Expense` model. Integrated the major modules and handled final UI, OOP, NetBeans, documentation, testing, and submission verification. |
 | Mohammad Hamim — 2422371642 | Authentication & Database | Worked on registration and login/logout, the encapsulated `User` model, secure password validation, SQLite initialization and persistence, and user-scoped financial storage. |
 | Md. Nafij Jaman Rabbi — 2513403642 | Transactions, Validation & File Handling | Worked on transaction add/edit/delete, search/filtering, checked transaction validation, `InvalidTransactionException`, and text backup/restore using the required Java file streams. |
 
