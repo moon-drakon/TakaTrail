@@ -1,5 +1,7 @@
 # TakaTrail
 
+[![CI](https://github.com/moon-drakon/TakaTrail/actions/workflows/ci.yml/badge.svg)](https://github.com/moon-drakon/TakaTrail/actions/workflows/ci.yml)
+
 **Java Swing Personal Expense Tracker**
 
 > TakaTrail is a Java Swing-based multi-user personal finance application developed for the CSE 215L Object-Oriented Programming final project. It allows users to securely track income and expenses, manage monthly budgets, view financial reports and charts, and back up or restore financial data.
