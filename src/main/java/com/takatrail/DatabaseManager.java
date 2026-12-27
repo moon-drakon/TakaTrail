@@ -1,6 +1,7 @@
 package com.takatrail;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -15,11 +16,19 @@ import java.util.List;
 
 /** Centralizes all JDBC persistence and enforces user scoping in financial SQL. */
 public class DatabaseManager {
-    private static final Path DATA_DIRECTORY = Path.of("data");
-    private static final String DATABASE_URL = "jdbc:sqlite:data/takatrail.db";
+    private final Path databaseFile;
+
+    public DatabaseManager() {
+        this(Path.of("data", "takatrail.db"));
+    }
+
+    /** Lets tests use a temporary database file. */
+    DatabaseManager(Path databaseFile) {
+        this.databaseFile = databaseFile;
+    }
 
     public void initializeDatabase() throws SQLException, IOException {
-        Files.createDirectories(DATA_DIRECTORY);
+        Files.createDirectories(databaseFile.getParent());
 
         String usersSql = """
                 CREATE TABLE IF NOT EXISTS users (
@@ -59,7 +68,7 @@ public class DatabaseManager {
     }
 
     private Connection getConnection() throws SQLException {
-        Connection connection = DriverManager.getConnection(DATABASE_URL);
+        Connection connection = DriverManager.getConnection("jdbc:sqlite:" + databaseFile);
         try {
             try (Statement statement = connection.createStatement()) {
                 statement.execute("PRAGMA foreign_keys = ON");
@@ -156,7 +165,7 @@ public class DatabaseManager {
             throws SQLException {
         if (update) {
             statement.setString(1, transaction.getType().toUpperCase());
-            statement.setDouble(2, transaction.getAmount());
+            statement.setDouble(2, transaction.getAmount().doubleValue());
             statement.setString(3, transaction.getDate().toString());
             statement.setString(4, transaction.getCategory());
             statement.setString(5, transaction.getDescription());
@@ -165,7 +174,7 @@ public class DatabaseManager {
         } else {
             statement.setInt(1, transaction.getUserId());
             statement.setString(2, transaction.getType().toUpperCase());
-            statement.setDouble(3, transaction.getAmount());
+            statement.setDouble(3, transaction.getAmount().doubleValue());
             statement.setString(4, transaction.getDate().toString());
             statement.setString(5, transaction.getCategory());
             statement.setString(6, transaction.getDescription());
@@ -205,7 +214,7 @@ public class DatabaseManager {
     private Transaction mapTransaction(ResultSet resultSet) throws SQLException {
         int id = resultSet.getInt("id");
         int userId = resultSet.getInt("user_id");
-        double amount = resultSet.getDouble("amount");
+        BigDecimal amount = Money.fromDatabase(resultSet.getDouble("amount"));
         LocalDate date = LocalDate.parse(resultSet.getString("date"));
         String category = resultSet.getString("category");
         String description = resultSet.getString("description");
@@ -226,11 +235,11 @@ public class DatabaseManager {
             statement.setInt(1, userId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
-                    return new Budget(userId, resultSet.getDouble("monthly_limit"));
+                    return new Budget(userId, Money.fromDatabase(resultSet.getDouble("monthly_limit")));
                 }
             }
         }
-        return new Budget(userId, 0);
+        return new Budget(userId, Money.ZERO);
     }
 
     public void saveBudget(Budget budget) throws SQLException {
@@ -241,13 +250,13 @@ public class DatabaseManager {
         try (Connection connection = getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, budget.getUserId());
-            statement.setDouble(2, budget.getMonthlyLimit());
+            statement.setDouble(2, budget.getMonthlyLimit().doubleValue());
             statement.executeUpdate();
         }
     }
 
     /** Replaces financial data for one user only, in a single database transaction. */
-    public void replaceFinancialData(int userId, Double monthlyLimit, List<Transaction> transactions)
+    public void replaceFinancialData(int userId, BigDecimal monthlyLimit, List<Transaction> transactions)
             throws SQLException {
         String deleteSql = "DELETE FROM transactions WHERE user_id = ?";
         String transactionSql = """
@@ -269,7 +278,7 @@ public class DatabaseManager {
                 if (monthlyLimit != null) {
                     try (PreparedStatement budgetStatement = connection.prepareStatement(budgetSql)) {
                         budgetStatement.setInt(1, userId);
-                        budgetStatement.setDouble(2, monthlyLimit);
+                        budgetStatement.setDouble(2, monthlyLimit.doubleValue());
                         budgetStatement.executeUpdate();
                     }
                 }
@@ -278,7 +287,7 @@ public class DatabaseManager {
                         transaction.setUserId(userId);
                         insert.setInt(1, userId);
                         insert.setString(2, transaction.getType().toUpperCase());
-                        insert.setDouble(3, transaction.getAmount());
+                        insert.setDouble(3, transaction.getAmount().doubleValue());
                         insert.setString(4, transaction.getDate().toString());
                         insert.setString(5, transaction.getCategory());
                         insert.setString(6, transaction.getDescription());

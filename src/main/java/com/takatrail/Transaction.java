@@ -1,5 +1,6 @@
 package com.takatrail;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Objects;
 
@@ -10,19 +11,19 @@ import java.util.Objects;
 public abstract class Transaction {
     private int id;
     private int userId;
-    private double amount;
+    private BigDecimal amount;
     private LocalDate date;
     private String category;
     private String description;
 
-    protected Transaction(int userId, double amount, LocalDate date, String category, String description) {
+    protected Transaction(int userId, BigDecimal amount, LocalDate date, String category, String description) {
         this(0, userId, amount, date, category, description);
     }
 
-    protected Transaction(int id, int userId, double amount, LocalDate date, String category, String description) {
+    protected Transaction(int id, int userId, BigDecimal amount, LocalDate date, String category, String description) {
         this.id = id;
         this.userId = userId;
-        this.amount = amount;
+        this.amount = Objects.requireNonNull(amount);
         this.date = Objects.requireNonNull(date);
         this.category = Objects.requireNonNull(category);
         this.description = description == null ? "" : description;
@@ -46,12 +47,12 @@ public abstract class Transaction {
         this.userId = userId;
     }
 
-    public double getAmount() {
+    public BigDecimal getAmount() {
         return amount;
     }
 
-    public void setAmount(double amount) {
-        this.amount = amount;
+    public void setAmount(BigDecimal amount) {
+        this.amount = Objects.requireNonNull(amount);
     }
 
     public LocalDate getDate() {

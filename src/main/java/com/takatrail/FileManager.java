@@ -6,6 +6,7 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -28,11 +29,11 @@ public class FileManager {
         try (FileWriter fileWriter = new FileWriter(file, StandardCharsets.UTF_8);
              PrintWriter printWriter = new PrintWriter(fileWriter)) {
             printWriter.println(BACKUP_HEADER);
-            printWriter.println("BUDGET|" + budget.getMonthlyLimit());
+            printWriter.println("BUDGET|" + budget.getMonthlyLimit().toPlainString());
             for (Transaction transaction : transactions) {
                 printWriter.printf("TRANSACTION|%s|%s|%s|%s|%s%n",
                         transaction.getType().toUpperCase(),
-                        transaction.getAmount(),
+                        transaction.getAmount().toPlainString(),
                         transaction.getDate(),
                         escapeField(transaction.getCategory()),
                         escapeField(transaction.getDescription()));
@@ -93,7 +94,7 @@ public class FileManager {
         }
 
         List<Transaction> restoredTransactions = new ArrayList<>();
-        Double monthlyLimit = null;
+        BigDecimal monthlyLimit = null;
         int skippedLines = 0;
 
         // The explicit FileReader and BufferedReader usage is part of the file-handling requirement.
@@ -112,13 +113,13 @@ public class FileManager {
                 List<String> fields = splitEscapedLine(line);
                 if (fields.size() == 2 && fields.get(0).equals("BUDGET")) {
                     try {
-                        double parsedLimit = Double.parseDouble(fields.get(1));
-                        if (Double.isFinite(parsedLimit) && parsedLimit >= 0) {
+                        BigDecimal parsedLimit = Money.parseRounded(fields.get(1));
+                        if (parsedLimit.signum() >= 0) {
                             monthlyLimit = parsedLimit;
                         } else {
                             skippedLines++;
                         }
-                    } catch (NumberFormatException exception) {
+                    } catch (IllegalArgumentException exception) {
                         skippedLines++;
                     }
                 } else if (fields.size() == 6 && fields.get(0).equals("TRANSACTION")) {
@@ -143,8 +144,8 @@ public class FileManager {
 
     private Transaction parseTransaction(int userId, List<String> fields) {
         String type = fields.get(1);
-        double amount = Double.parseDouble(fields.get(2));
-        if (!Double.isFinite(amount) || amount <= 0) {
+        BigDecimal amount = Money.parseRounded(fields.get(2));
+        if (amount.signum() <= 0) {
             throw new IllegalArgumentException("Invalid amount");
         }
         LocalDate date = LocalDate.parse(fields.get(3));
