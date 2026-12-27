@@ -95,6 +95,14 @@ Maven downloads the two declared dependencies during the first build. Register a
 
 The repository does not track a database file. TakaTrail creates `data/takatrail.db` on first launch; any existing local database remains ignored by Git.
 
+## Automated Tests
+
+```bash
+mvn verify
+```
+
+JUnit tests cover money parsing, budget limits, database storage, and backup restore. They use a temporary SQLite database. GitHub Actions runs them on each pull request and each push to `main`.
+
 ## Testing and Academic Evidence
 
 The complete verification record is maintained in [`docs/REPORT_EVIDENCE.md`](docs/REPORT_EVIDENCE.md). It documents **31 passed functional smoke checks**, **10 passed transaction-table UI checks**, successful Maven build and startup verification, NetBeans action verification, multi-user isolation, persistence, backup/restore, checked validation, subclass behavior, and runtime dispatch.
@@ -190,6 +198,7 @@ TakaTrail/
 │   │   ├── Expense.java
 │   │   ├── Income.java
 │   │   ├── Budget.java
+│   │   ├── Money.java
 │   │   ├── AuthManager.java
 │   │   ├── TransactionManager.java
 │   │   ├── DatabaseManager.java
@@ -198,6 +207,7 @@ TakaTrail/
 │   │   └── TakaTrailGUI.java
 │   └── resources/assets/
 │       └── takatrail-logo.png
+├── src/test/java/com/takatrail/
 ├── data/
 │   └── .gitkeep
 ├── docs/
@@ -218,6 +228,8 @@ TakaTrail defines exactly three application tables:
 - `users`: ID, full name, unique username, password hash, and salt
 - `transactions`: ID, owning user ID, normalized type, amount, date, category, and description
 - `budgets`: one monthly limit per user ID
+
+Amounts are `BigDecimal` values with two decimal places in Java, so totals and budget checks are exact. The database columns stay `REAL`, so databases from the first version still open. Amounts are limited to 999,999,999,999.99, which a `REAL` column stores without losing a poisha.
 
 Foreign keys use `ON DELETE CASCADE`. Every transaction and budget query is scoped by the authenticated user's ID; update and delete statements check both transaction ID and user ID.
 
@@ -280,4 +292,4 @@ TRANSACTION|INCOME|42000.0|2026-08-01|Salary|Fictional August salary
 - Recurring transaction reminders
 - Category management
 - Additional accessible color themes
-- Automated integration tests using a temporary SQLite database
+- Automated tests for the Swing screens

@@ -18,6 +18,7 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URL;
 import java.sql.SQLException;
 import java.text.DecimalFormat;
@@ -155,7 +156,7 @@ public class TakaTrailGUI extends JFrame {
     private JPanel reportBarContainer;
 
     private List<Transaction> financialTransactions = new ArrayList<>();
-    private Budget currentBudget = new Budget(0, 0);
+    private Budget currentBudget = new Budget(0, Money.ZERO);
     private String activeNavigationKey = "DASHBOARD";
 
     public TakaTrailGUI(AuthManager authManager, TransactionManager transactionManager,
@@ -836,7 +837,7 @@ transactionTable.removeColumn(internalIdColumn);
         }
         authManager.logout();
         financialTransactions = new ArrayList<>();
-        currentBudget = new Budget(0, 0);
+        currentBudget = new Budget(0, Money.ZERO);
         loginPasswordField.setText("");
         clearRegistrationForm();
         clearAddTransactionForm();
@@ -904,7 +905,7 @@ int transactionId = (Integer) transactionTableModel.getValueAt(modelRow, 0);
         typeCombo.setSelectedItem(transaction.getType());
         updateCategoryChoices(typeCombo, categoryCombo, transaction.getCategory());
         typeCombo.addActionListener(event -> updateCategoryChoices(typeCombo, categoryCombo, null));
-        amountField.setText(Double.toString(transaction.getAmount()));
+        amountField.setText(transaction.getAmount().toPlainString());
         dateField.setText(transaction.getDate().toString());
         descriptionField.setText(transaction.getDescription());
 
@@ -991,18 +992,24 @@ int transactionId = (Integer) transactionTableModel.getValueAt(modelRow, 0);
             return;
         }
         String input = budgetInputField.getText().trim();
-        double limit;
+        BigDecimal limit;
         try {
             if (input.isEmpty()) {
                 throw new NumberFormatException();
             }
-            limit = Double.parseDouble(input);
-            if (!Double.isFinite(limit) || limit < 0) {
+            limit = Money.parseExact(input);
+            if (limit.signum() < 0) {
                 showError("Monthly budget cannot be negative.");
                 return;
             }
         } catch (NumberFormatException exception) {
             showError("Please enter a valid monthly budget.");
+            return;
+        } catch (ArithmeticException exception) {
+            showError("Monthly budget can have at most two decimal places.");
+            return;
+        } catch (IllegalArgumentException exception) {
+            showError("Monthly budget is too large.");
             return;
         }
 
@@ -1011,7 +1018,7 @@ int transactionId = (Integer) transactionTableModel.getValueAt(modelRow, 0);
             budgetInputField.setText("");
             reloadFinancialData();
             JOptionPane.showMessageDialog(this,
-                    limit == 0 ? "Monthly budget cleared." : "Monthly budget updated.",
+                    limit.signum() == 0 ? "Monthly budget cleared." : "Monthly budget updated.",
                     "Budget Saved", JOptionPane.INFORMATION_MESSAGE);
             showBudgetWarningIfExceeded();
         } catch (SQLException exception) {
@@ -1109,20 +1116,20 @@ int transactionId = (Integer) transactionTableModel.getValueAt(modelRow, 0);
     }
 
     private void refreshDashboard() {
-        double income = transactionManager.calculateTotalIncome(financialTransactions);
-        double expense = transactionManager.calculateTotalExpense(financialTransactions);
+        BigDecimal income = transactionManager.calculateTotalIncome(financialTransactions);
+        BigDecimal expense = transactionManager.calculateTotalExpense(financialTransactions);
         dashboardBalanceLabel.setText(formatMoney(transactionManager.calculateBalance(financialTransactions)));
         dashboardIncomeLabel.setText(formatMoney(income));
         dashboardExpenseLabel.setText(formatMoney(expense));
         dashboardBudgetLabel.setText(formatMoney(currentBudget.getMonthlyLimit()));
 
-        double monthlyExpense = transactionManager.getCurrentMonthExpense(financialTransactions);
-        updateProgressBar(dashboardBudgetProgress, monthlyExpense, currentBudget.getMonthlyLimit());
-        if (currentBudget.getMonthlyLimit() <= 0) {
+        BigDecimal monthlyExpense = transactionManager.getCurrentMonthExpense(financialTransactions);
+        updateProgressBar(dashboardBudgetProgress, monthlyExpense);
+        if (!currentBudget.isSet()) {
             dashboardBudgetDetailsLabel.setText("No monthly budget set yet");
         } else {
-            double limit = currentBudget.getMonthlyLimit();
-            double remaining = currentBudget.remainingAfter(monthlyExpense);
+            BigDecimal limit = currentBudget.getMonthlyLimit();
+            BigDecimal remaining = currentBudget.remainingAfter(monthlyExpense);
             double percentage = currentBudget.percentageUsed(monthlyExpense);
             dashboardBudgetDetailsLabel.setText(formatMoney(monthlyExpense) + " of " + formatMoney(limit)
                     + "  •  " + formatMoney(remaining) + " remaining  •  "
@@ -1175,19 +1182,20 @@ for (Transaction transaction : visible) {
     }
 
     private void refreshBudget() {
-        double monthlyExpense = transactionManager.getCurrentMonthExpense(financialTransactions);
-        double limit = currentBudget.getMonthlyLimit();
+        BigDecimal monthlyExpense = transactionManager.getCurrentMonthExpense(financialTransactions);
+        BigDecimal limit = currentBudget.getMonthlyLimit();
         double percentage = currentBudget.percentageUsed(monthlyExpense);
         budgetLimitLabel.setText(formatMoney(limit));
         budgetSpentLabel.setText(formatMoney(monthlyExpense));
-        budgetRemainingLabel.setText(limit <= 0 ? "No budget set" : formatMoney(limit - monthlyExpense));
-        budgetPercentageLabel.setText(limit <= 0 ? "—" : String.format("%.1f%%", percentage));
-        updateProgressBar(budgetProgress, monthlyExpense, limit);
+        budgetRemainingLabel.setText(!currentBudget.isSet() ? "No budget set"
+                : formatMoney(currentBudget.remainingAfter(monthlyExpense)));
+        budgetPercentageLabel.setText(!currentBudget.isSet() ? "—" : String.format("%.1f%%", percentage));
+        updateProgressBar(budgetProgress, monthlyExpense);
     }
 
     private void refreshReports() {
-        double income = transactionManager.calculateTotalIncome(financialTransactions);
-        double expense = transactionManager.calculateTotalExpense(financialTransactions);
+        BigDecimal income = transactionManager.calculateTotalIncome(financialTransactions);
+        BigDecimal expense = transactionManager.calculateTotalExpense(financialTransactions);
         reportIncomeLabel.setText(formatMoney(income));
         reportExpenseLabel.setText(formatMoney(expense));
         reportBalanceLabel.setText(formatMoney(transactionManager.calculateBalance(financialTransactions)));
@@ -1195,15 +1203,15 @@ for (Transaction transaction : visible) {
     }
 
     private void refreshCharts() {
-        Map<String, Double> categoryTotals = transactionManager.getExpenseTotalsByCategory(financialTransactions);
-        Map<YearMonth, Double> monthlyTotals = transactionManager.getMonthlyExpenseTotals(financialTransactions);
+        Map<String, BigDecimal> categoryTotals = transactionManager.getExpenseTotalsByCategory(financialTransactions);
+        Map<YearMonth, BigDecimal> monthlyTotals = transactionManager.getMonthlyExpenseTotals(financialTransactions);
         replaceChart(dashboardPieContainer, createExpensePieChart(categoryTotals, "Expense by Category"));
         replaceChart(dashboardBarContainer, createMonthlyBarChart(monthlyTotals, "Monthly Spending"));
         replaceChart(reportPieContainer, createExpensePieChart(categoryTotals, "Expense by Category"));
         replaceChart(reportBarContainer, createMonthlyBarChart(monthlyTotals, "Last Six Months"));
     }
 
-    private JFreeChart createExpensePieChart(Map<String, Double> totals, String title) {
+    private JFreeChart createExpensePieChart(Map<String, BigDecimal> totals, String title) {
         DefaultPieDataset<String> dataset = new DefaultPieDataset<>();
         totals.forEach(dataset::setValue);
         JFreeChart chart = ChartFactory.createPieChart(title, dataset, true, true, false);
@@ -1236,11 +1244,11 @@ for (Transaction transaction : visible) {
         return chart;
     }
 
-    private JFreeChart createMonthlyBarChart(Map<YearMonth, Double> totals, String title) {
+    private JFreeChart createMonthlyBarChart(Map<YearMonth, BigDecimal> totals, String title) {
         DefaultCategoryDataset dataset = new DefaultCategoryDataset();
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMM yy");
         boolean hasMonthlySpending = totals.values().stream()
-                .anyMatch(total -> total != null && total > 0);
+                .anyMatch(total -> total.signum() > 0);
         if (hasMonthlySpending) {
             totals.forEach((month, total) -> dataset.addValue(total, "Expense", month.format(formatter)));
         }
@@ -1288,29 +1296,29 @@ for (Transaction transaction : visible) {
         container.repaint();
     }
 
-    private void updateProgressBar(JProgressBar progressBar, double spent, double limit) {
+    private void updateProgressBar(JProgressBar progressBar, BigDecimal spent) {
         if (progressBar == null) {
             return;
         }
-        if (limit <= 0) {
+        if (!currentBudget.isSet()) {
             progressBar.setValue(0);
             progressBar.setString("No monthly budget set yet");
             progressBar.setForeground(TEAL);
             return;
         }
-        double percentage = spent / limit * 100.0;
+        double percentage = currentBudget.percentageUsed(spent);
         progressBar.setValue((int) Math.min(100, Math.round(percentage)));
         progressBar.setString(String.format("%.1f%% used", percentage));
-        progressBar.setForeground(percentage > 100 ? RED : TEAL);
+        progressBar.setForeground(currentBudget.isExceededBy(spent) ? RED : TEAL);
     }
 
     private void showBudgetWarningIfExceeded() {
-        double limit = currentBudget.getMonthlyLimit();
-        double spent = transactionManager.getCurrentMonthExpense(financialTransactions);
-        if (limit > 0 && spent > limit) {
+        BigDecimal limit = currentBudget.getMonthlyLimit();
+        BigDecimal spent = transactionManager.getCurrentMonthExpense(financialTransactions);
+        if (currentBudget.isExceededBy(spent)) {
             JOptionPane.showMessageDialog(this,
                     "Your current-month expenses exceed the monthly budget by "
-                            + formatMoney(spent - limit) + ".",
+                            + formatMoney(spent.subtract(limit)) + ".",
                     "Budget Exceeded", JOptionPane.WARNING_MESSAGE);
         }
     }
@@ -1507,7 +1515,7 @@ for (Transaction transaction : visible) {
     }
 
     private JLabel valueLabel() {
-        JLabel label = new JLabel(formatMoney(0));
+        JLabel label = new JLabel(formatMoney(Money.ZERO));
         label.setForeground(TEXT);
         label.setFont(new Font(MONEY_FONT, Font.BOLD, 21));
         return label;
@@ -1849,7 +1857,7 @@ for (Transaction transaction : visible) {
         panel.add(field, constraints);
     }
 
-    private String formatMoney(double amount) {
+    private String formatMoney(BigDecimal amount) {
         return "৳" + String.format("%,.2f", amount);
     }
 

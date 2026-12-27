@@ -1,5 +1,6 @@
 package com.takatrail;
 
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -43,13 +44,17 @@ public class TransactionManager {
             throw new InvalidTransactionException("Amount is required.");
         }
 
-        double amount;
+        BigDecimal amount;
         try {
-            amount = Double.parseDouble(amountText.trim());
+            amount = Money.parseExact(amountText);
         } catch (NumberFormatException exception) {
             throw new InvalidTransactionException("Invalid amount. Please enter a number.");
+        } catch (ArithmeticException exception) {
+            throw new InvalidTransactionException("Amount can have at most two decimal places.");
+        } catch (IllegalArgumentException exception) {
+            throw new InvalidTransactionException("Amount is too large.");
         }
-        if (!Double.isFinite(amount) || amount <= 0) {
+        if (amount.signum() <= 0) {
             throw new InvalidTransactionException("Amount must be greater than zero.");
         }
 
@@ -120,27 +125,27 @@ public class TransactionManager {
         return searchTransactions(transactions, "", "All", category);
     }
 
-    public double calculateTotalIncome(List<Transaction> transactions) {
+    public BigDecimal calculateTotalIncome(List<Transaction> transactions) {
         return calculateTotalForType(transactions, "Income");
     }
 
-    public double calculateTotalExpense(List<Transaction> transactions) {
+    public BigDecimal calculateTotalExpense(List<Transaction> transactions) {
         return calculateTotalForType(transactions, "Expense");
     }
 
-    private double calculateTotalForType(List<Transaction> transactions, String type) {
-        double total = 0;
+    private BigDecimal calculateTotalForType(List<Transaction> transactions, String type) {
+        BigDecimal total = Money.ZERO;
         for (Transaction transaction : transactions) {
             // Runtime polymorphism: the subclass getType() runs through a Transaction reference.
             if (transaction.getType().equals(type)) {
-                total += transaction.getAmount();
+                total = total.add(transaction.getAmount());
             }
         }
         return total;
     }
 
-    public double calculateBalance(List<Transaction> transactions) {
-        return calculateTotalIncome(transactions) - calculateTotalExpense(transactions);
+    public BigDecimal calculateBalance(List<Transaction> transactions) {
+        return calculateTotalIncome(transactions).subtract(calculateTotalExpense(transactions));
     }
 
     public List<Transaction> getRecentTransactions(List<Transaction> transactions, int limit) {
@@ -151,37 +156,37 @@ public class TransactionManager {
                 .toList();
     }
 
-    public Map<String, Double> getExpenseTotalsByCategory(List<Transaction> transactions) {
-        Map<String, Double> totals = new LinkedHashMap<>();
+    public Map<String, BigDecimal> getExpenseTotalsByCategory(List<Transaction> transactions) {
+        Map<String, BigDecimal> totals = new LinkedHashMap<>();
         for (Transaction transaction : transactions) {
             if (transaction.getType().equals("Expense")) {
-                totals.merge(transaction.getCategory(), transaction.getAmount(), Double::sum);
+                totals.merge(transaction.getCategory(), transaction.getAmount(), BigDecimal::add);
             }
         }
         return totals;
     }
 
-    public Map<YearMonth, Double> getMonthlyExpenseTotals(List<Transaction> transactions) {
+    public Map<YearMonth, BigDecimal> getMonthlyExpenseTotals(List<Transaction> transactions) {
         YearMonth currentMonth = YearMonth.now();
-        Map<YearMonth, Double> totals = new LinkedHashMap<>();
+        Map<YearMonth, BigDecimal> totals = new LinkedHashMap<>();
         for (int monthOffset = 5; monthOffset >= 0; monthOffset--) {
-            totals.put(currentMonth.minusMonths(monthOffset), 0.0);
+            totals.put(currentMonth.minusMonths(monthOffset), Money.ZERO);
         }
         for (Transaction transaction : transactions) {
             YearMonth transactionMonth = YearMonth.from(transaction.getDate());
             if (transaction.getType().equals("Expense") && totals.containsKey(transactionMonth)) {
-                totals.merge(transactionMonth, transaction.getAmount(), Double::sum);
+                totals.merge(transactionMonth, transaction.getAmount(), BigDecimal::add);
             }
         }
         return totals;
     }
 
-    public double getCurrentMonthExpense(List<Transaction> transactions) {
+    public BigDecimal getCurrentMonthExpense(List<Transaction> transactions) {
         YearMonth currentMonth = YearMonth.now();
         return transactions.stream()
                 .filter(transaction -> transaction.getType().equals("Expense"))
                 .filter(transaction -> YearMonth.from(transaction.getDate()).equals(currentMonth))
-                .mapToDouble(Transaction::getAmount)
-                .sum();
+                .map(Transaction::getAmount)
+                .reduce(Money.ZERO, BigDecimal::add);
     }
 }
